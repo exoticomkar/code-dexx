@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodeDex • Creative Tech Studio</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs/loader.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js"></script>
+
+  <style>
+    :root{
+      --bg-1:#0c1021; --bg-2:#14162a; --txt:#e8ecf3; --muted:#a9b1c7;
+      --accent-1:#66e3ff; --accent-2:#c173ff; --good:#2ecc71; --bad:#ff6b6b;
+      --ring: rgba(102,227,255,0.45);
+      --glass: rgba(255,255,255,0.03);
+    }
+    *{box-sizing:border-box} html,body{height:100%;margin:0}
+    body{
+      font-family:'Poppins', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color:var(--txt);
+      background: radial-gradient(1200px 800px at 10% -10%, rgba(102,227,255,0.08), transparent),
+                  radial-gradient(900px 700px at 90% 0%, rgba(193,115,255,0.08), transparent),
+                  linear-gradient(180deg,#0b0f1f,#0c0f20 40%,#0e1125);
+      background-attachment: fixed;
+      overflow-x:hidden;
+      -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+    }
+
+    /* Intro animation */
+    #intro{
+      position:fixed; inset:0; z-index:9999;
+      display:flex; align-items:center; justify-content:center; flex-direction:column;
+      background: radial-gradient(circle at center,#101528,#080a16);
+      transition:transform 1s cubic-bezier(.2,.9,.3,1), opacity .9s ease;
+    }
+    #intro-title{
+      font-family:'Poppins',sans-serif;
+      font-size:3rem; font-weight:700;
+      color:var(--accent-1); letter-spacing:2px;
+      text-shadow:0 0 20px rgba(102,227,255,0.45);
+      white-space:nowrap; overflow:hidden;
+      border-right:3px solid var(--accent-2); animation:caretBlink .8s infinite;
+    }
+    @keyframes caretBlink{50%{border-color:transparent}}
+    body.loaded main, body.loaded header{ opacity:1; transform:translateY(0) }
+    main, header{ opacity:0; transform:translateY(20px); transition:opacity 1s ease, transform 1s ease }
+
+    /* Header */
+    header{
+      position:sticky; top:0; z-index:10;
+      display:flex; align-items:center; justify-content:space-between;
+      gap:12px; padding:14px 20px;
+      background: linear-gradient(to bottom, rgba(20,22,42,0.85), rgba(20,22,42,0.45));
+      border-bottom:1px solid rgba(255,255,255,0.06); backdrop-filter: blur(10px);
+    }
+    .brand{display:flex; align-items:center; gap:12px}
+    .logo{width:32px; height:32px; border-radius:10px;
+      background: conic-gradient(from 180deg, var(--accent-1), var(--accent-2));
+      box-shadow: 0 0 22px rgba(102,227,255,0.35), 0 0 28px rgba(193,115,255,0.25) inset;}
+    .title{display:flex; flex-direction:column; line-height:1.1}
+    .title h1{font-size:1.05rem;margin:0}
+    .title span{font-size:0.8rem;color:var(--muted)}
+
+    /* Buttons */
+    .btn, .run-btn{
+      padding:8px 12px; border-radius:12px; border:1px solid rgba(255,255,255,0.08);
+      background: var(--glass); color:var(--txt); font-weight:600; cursor:pointer;
+      transition: transform .18s cubic-bezier(.2,.9,.25,1), box-shadow .25s ease, background .2s ease;
+      display:inline-flex; align-items:center; gap:10px;
+    }
+    .run-btn{
+      padding:10px 18px; border-radius:16px; border:none;
+      background: linear-gradient(135deg, rgba(102,227,255,0.08), rgba(193,115,255,0.06));
+      box-shadow: 0 8px 30px rgba(0,0,0,0.35), 0 6px 40px rgba(102,227,255,0.02) inset;
+      position:relative; overflow:hidden;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .run-btn { animation: floaty 4.5s ease-in-out infinite; }
+      @keyframes floaty {
+        0% { transform: translateY(0); }
+        50% { transform: translateY(-6px); }
+        100% { transform: translateY(0); }
+      }
+    }
+    .run-btn .spinner{
+      width:16px; height:16px; border-radius:50%;
+      border:2px solid rgba(255,255,255,0.12); border-top-color:var(--txt);
+      animation:spin .8s linear infinite; display:none;
+    }
+    .run-btn.loading .spinner{ display:inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Layout */
+    .container{
+      position:relative; z-index:1; padding:18px 18px 24px; max-width:1200px; margin:0 auto;
+      display:grid; grid-template-columns:1.4fr 1fr; gap:18px;
+    }
+    .panel{
+      background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
+      border:1px solid rgba(255,255,255,0.06); border-radius:18px; padding:14px;
+      display:flex; flex-direction:column; gap:10px; box-shadow:0 10px 26px rgba(0,0,0,0.35);
+    }
+    #editor{ height:460px; border-radius:12px; overflow:hidden }
+    #console{
+      font-family:'JetBrains Mono', monospace;
+      font-size:0.95rem; line-height:1.4;
+      background:#0a0e1a; color:#d5ffe8; border-radius:12px; padding:14px;
+      min-height:130px; max-height:340px; overflow:auto;
+    }
+    table{ width:100%; border-collapse:collapse }
+    th, td{ padding:8px 10px; border-bottom:1px solid rgba(255,255,255,0.06) }
+    th{ text-align:left; color:var(--accent-1); font-weight:600 }
+    td input{
+      width:100%; padding:8px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.02); color:var(--txt);
+    }
+    td input:focus{ box-shadow: 0 0 0 4px var(--ring); transform: translateY(-1px); }
+
+    @media (max-width: 1020px){
+      .container{ grid-template-columns:1fr }
+      #editor{ height:380px }
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width:12px; height:12px; }
+    ::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, rgba(102,227,255,0.18), rgba(193,115,255,0.18));
+      border-radius:999px;
+    }
+    ::-webkit-scrollbar-track { background: transparent; }
+
+    html { scroll-behavior: smooth; }
+
+    /* ---------------- Info Section ---------------- */
+    #info {
+      width: 100%;
+      padding: 100px 20px;
+      background: linear-gradient(180deg, rgba(10,12,25,0.95), rgba(8,10,20,1));
+      backdrop-filter: blur(6px);
+      position: relative;
+      z-index: 5;
+    }
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 24px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .info-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 18px;
+      padding: 28px 24px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+      color: var(--txt);
+      transform: translateY(20px);
+      opacity: 0;
+      transition: all 0.8s cubic-bezier(.2,.9,.3,1);
+    }
+    .info-card.visible {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    .info-card h2 {
+      color: var(--accent-1);
+      margin-top: 0;
+      margin-bottom: 10px;
+      font-size: 1.6rem;
+    }
+    .info-card p {
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .info-card ul {
+      margin: 10px 0 0 16px;
+      color: var(--muted);
+      list-style: disc;
+    }
+    .info-card.pro {
+      background: linear-gradient(135deg, rgba(102,227,255,0.08), rgba(193,115,255,0.08));
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    #info .btn-cta {
+      margin-top: 16px;
+      padding: 12px 18px;
+      border-radius: 12px;
+      border: none;
+      font-weight: 700;
+      cursor: pointer;
+      background: linear-gradient(90deg, var(--accent-1), var(--accent-2));
+      color: #061022;
+      box-shadow: 0 10px 40px rgba(193,115,255,0.12);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Intro animation -->
+  <div id="intro"><h1 id="intro-title" aria-hidden="true"></h1></div>
+
+  <!-- Main App -->
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <div class="title">
+        <h1>CodeDex</h1>
+        <span>Code like you want to 😉</span>
+      </div>
+    </div>
+    <button class="run-btn" id="runBtn" onclick="translateAndRun()">
+      <div class="spinner" aria-hidden="true"></div>
+      <span class="label">Run ▶</span>
+    </button>
+  </header>
+
+  <main class="container">
+    <section class="panel">
+      <div class="panel-header" style="display:flex;justify-content:space-between;align-items:center">
+        <h3>Editor</h3>
+        <span style="color:var(--muted);font-size:.9rem">Write your creative syntax.</span>
+      </div>
+      <div id="editor"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header" style="display:flex;justify-content:space-between;align-items:center">
+        <h3>Keyword Mappings</h3>
+        <span style="color:var(--muted);font-size:.9rem">Map custom → Python keywords</span>
+      </div>
+      <table>
+        <thead><tr><th>Custom</th><th>Python</th><th style="width:120px">Action</th></tr></thead>
+        <tbody id="mapping-rows">
+          <tr>
+            <td><input type="text" value="loop"></td>
+            <td><input type="text" value="for"></td>
+            <td><button class="btn" onclick="removeMapping(this)">Remove</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="margin-top:10px"><button class="btn" onclick="addMapping()">Add Mapping</button></div>
+    </section>
+  </main>
+
+  <section class="container" style="padding-top:0">
+    <section class="panel" style="grid-column:1 / -1">
+      <div id="console">Your program output will appear here…</div>
+    </section>
+  </section>
+
+  <!-- ---------------- Info Section ---------------- -->
+<!-- ---------------- Extended Info Section ---------------- -->
+<section id="info" aria-label="Information Section">
+  <div class="info-grid">
+    
+    <!-- About -->
+    <div class="info-card visible">
+      <h2>About CodeDex</h2>
+      <p>
+        CodeDex is not just another coding platform — it’s a <strong>creative laboratory</strong> built for thinkers, teachers, and experimenters who believe that code is not only a tool but a language of imagination.  
+        In a world where programming often feels strict and intimidating, CodeDex aims to make it expressive, poetic, and free.
+      </p>
+      <p>
+        Born out of the desire to <em>redefine how we learn and express logic</em>, CodeDex allows you to create your own custom syntax — replacing traditional Python keywords with your personalized terms, styles, and even cultural idioms.  
+        It brings a new dimension to how humans interact with machines.
+      </p>
+      <ul>
+        <li>Runs entirely in your browser — powered by <strong>Pyodide</strong></li>
+        <li>Syntax highlighting and autocompletion via <strong>Monaco Editor</strong></li>
+        <li>Glowing glass-inspired design built for focus and beauty</li>
+        <li>Zero installations — your imagination is the only requirement</li>
+      </ul>
+    </div>
+
+    <!-- Vision -->
+    <div class="info-card visible">
+      <h2>Our Vision</h2>
+      <p>
+        At its core, CodeDex envisions a future where <strong>coding becomes a form of storytelling</strong>.  
+        Just as poets shape words, and painters blend colors, developers should be able to shape logic in their own creative syntax — whether that means writing code that reads like poetry, or translating logic into native languages.
+      </p>
+      <p>
+        We believe the next generation of coders won’t be confined by rigid rules.  
+        Instead, they’ll <em>design their own logic dialects</em>, experiment with forms of expression, and share new languages with the world.
+      </p>
+      <ul>
+        <li>Breaking boundaries between art and technology</li>
+        <li>Empowering students to invent their own way to think in code</li>
+        <li>Transforming programming into a creative act — not just a technical one</li>
+      </ul>
+    </div>
+
+    <!-- The Developers -->
+    <div class="info-card visible">
+      <h2>Meet the Developers</h2>
+      <p>
+        CodeDex is crafted by a small, passionate team of <strong>dreamers, designers, and developers</strong> who share a single vision — to make technology feel human again.  
+        Each member brings a unique flavor: designers who sketch code like art, engineers who love aesthetics, and teachers who believe logic can be poetic.
+      </p>
+      <p>
+        We don’t believe in hierarchy; we believe in curiosity.  
+        Our development philosophy is simple:
+      </p>
+      <ul>
+        <li><strong>Design for emotion.</strong> Every color, shadow, and animation should make you feel something.</li>
+        <li><strong>Code for clarity.</strong> Complexity should never replace meaning.</li>
+        <li><strong>Build for creators.</strong> Every feature should inspire a “what if?” moment.</li>
+      </ul>
+      <p>
+        The CodeDex project began as a weekend experiment between two friends who loved to visualize logic like art — and today, it’s growing into a global open studio for creative coding.
+      </p>
+    </div>
+
+    <!-- Use Cases -->
+    <div class="info-card visible">
+      <h2>Use Cases</h2>
+      <p>
+        CodeDex is being used by educators, creators, and developers across the world to teach, inspire, and prototype in new ways.  
+        From classroom experiments to tech showcases, it’s redefining how we perceive “learning to code.”
+      </p>
+      <ul>
+        <li><strong>Teachers</strong> — simplify complex concepts by mapping syntax to natural language.</li>
+        <li><strong>Artists</strong> — write creative expressions and digital poetry using logic as a brush.</li>
+        <li><strong>Students</strong> — explore programming through experimentation rather than memorization.</li>
+        <li><strong>Developers</strong> — build quick, expressive prototypes that communicate intent instantly.</li>
+      </ul>
+      <p>
+        Whether you’re teaching, learning, or creating, CodeDex adapts to your imagination — not the other way around.
+      </p>
+    </div>
+
+    <!-- Technology Stack -->
+    <div class="info-card visible">
+      <h2>Technology Behind the Magic</h2>
+      <p>
+        Beneath its smooth gradients and glowing buttons, CodeDex is a symphony of technologies harmoniously tuned:
+      </p>
+      <ul>
+        <li><strong>Monaco Editor</strong> — the same engine that powers VS Code, offering syntax awareness and lightning-fast typing.</li>
+        <li><strong>Pyodide</strong> — a full Python environment compiled to WebAssembly, letting you execute real Python inside your browser.</li>
+        <li><strong>Custom keyword translation engine</strong> — maps your creative syntax to Python seamlessly before execution.</li>
+        <li><strong>Responsive grid + glassmorphic UI</strong> — designed for clarity and aesthetic balance.</li>
+      </ul>
+      <p>
+        Every pixel, every fade, and every line of logic was designed with a singular focus:  
+        <em>to make creativity executable.</em>
+      </p>
+    </div>
+
+    <!-- Philosophy -->
+    <div class="info-card visible">
+      <h2>Philosophy & Design Ethos</h2>
+      <p>
+        CodeDex was built on one guiding belief — <strong>software should evoke emotion</strong>.  
+        Every animation, every reflection of light, and every whisper of color in its UI serves a purpose: to inspire the mind while soothing the eyes.
+      </p>
+      <p>
+        Our design isn’t about showing off; it’s about <em>staying out of your way</em>.  
+        The interface disappears into the background while your ideas take the stage.
+      </p>
+      <ul>
+        <li>Minimal distractions — maximum immersion</li>
+        <li>Colors that react softly to focus and motion</li>
+        <li>Motion guided by physics, not decoration</li>
+      </ul>
+    </div>
+
+    <!-- FAQ -->
+    <div class="info-card visible">
+      <h2>FAQ</h2>
+      <ul>
+        <li><strong>Does it work offline?</strong> — Yes! Once loaded, CodeDex runs fully in your browser with no network dependency.</li>
+        <li><strong>Is my code safe?</strong> — All code runs locally in the sandbox; nothing is uploaded anywhere.</li>
+        <li><strong>Can I save my mappings?</strong> — Currently, mappings are session-based, but local save features are coming soon.</li>
+        <li><strong>Is CodeDex open source?</strong> — A community edition is in the works to invite creative coders from all around the world.</li>
+      </ul>
+      <p>
+        We want to make learning code as joyful as writing your first poem — simple, expressive, and full of possibility.
+      </p>
+    </div>
+
+    <!-- Pro -->
+    <div class="info-card pro visible">
+      <h2>CodeDex Pro — The Next Leap</h2>
+      <p>
+        The future of CodeDex is collaborative.  
+        The upcoming <strong>Pro version</strong> will empower teams, classrooms, and creators to work together in real-time — building, sharing, and teaching through live code sessions.
+      </p>
+      <ul>
+        <li>Cloud-based collaborative editor with shared cursors</li>
+        <li>Persistent project storage and automatic backups</li>
+        <li>Customizable themes, syntax sets, and classroom templates</li>
+        <li>Integration with AI-assisted code generation and debugging</li>
+      </ul>
+      <p>
+        CodeDex Pro is not a premium upgrade — it’s the natural evolution of a platform that started as a dream to <em>make creativity executable</em>.
+      </p>
+      <button class="btn-cta" onclick="alert('Pro version coming soon — stay tuned!')">Learn More</button>
+    </div>
+
+    <!-- Closing -->
+    <div class="info-card visible">
+      <h2>The Journey Ahead</h2>
+      <p>
+        The story of CodeDex is far from over — it’s just the first chapter of a long adventure.  
+        The project continues to evolve, guided by feedback from thousands of creative coders and educators across the world.
+      </p>
+      <p>
+        Whether you’re a developer who dreams in logic, a teacher who inspires with clarity, or a thinker who sees art in algorithms — CodeDex belongs to you.
+      </p>
+      <p style="font-style:italic; color:var(--accent-1);">
+        CodeDex — where imagination meets execution.
+      </p>
+    </div>
+
+  </div>
+</section>
+
+
+  <script>
+    // Typing intro
+    (function(){
+      const intro=document.getElementById('intro'),title=document.getElementById('intro-title');
+      const text='CodeDex';let idx=0;
+      function step(){
+        if(idx<text.length){title.textContent+=text.charAt(idx++);setTimeout(step,120);}
+        else setTimeout(()=>{intro.style.transform='translateY(-100%)';intro.style.opacity='0';
+          document.body.classList.add('loaded');setTimeout(()=>intro.remove(),1100);},600);
+      }
+      window.addEventListener('load',()=>setTimeout(step,140));
+    })();
+
+    // Editor + Pyodide
+    let editor,pyodideReadyPromise;
+    require.config({ paths:{vs:'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs'} });
+    require(['vs/editor/editor.main'],function(){
+      editor=monaco.editor.create(document.getElementById('editor'),{
+        value:`# Try your creative syntax\nloop i in range(0,3):\n    print("Hello", i)\n\nprint("Done!")`,
+        language:'python',theme:'vs-dark',fontSize:15,automaticLayout:true,minimap:{enabled:false},
+        fontFamily:'JetBrains Mono, monospace'
+      });
+      document.getElementById('runBtn').classList.add('ready');
+    });
+    pyodideReadyPromise=loadPyodide({ indexURL:'https://cdn.jsdelivr.net/pyodide/v0.24.1/full/' });
+    async function translateAndRun(){
+      const btn=document.getElementById('runBtn'),consoleEl=document.getElementById('console');
+      btn.disabled=true;btn.classList.add('loading');consoleEl.textContent='';
+      const code=editor?editor.getValue():'',mappings=getMappings();
+      const translated=translateCode(code,mappings);
+      try{
+        const pyodide=await pyodideReadyPromise;
+        const result=await pyodide.runPythonAsync(`
+import sys
+from io import StringIO
+b=StringIO();sys.stdout=b;sys.stderr=b
+${translated}
+b.getvalue()`);
+        consoleEl.textContent=result;
+      }catch(err){consoleEl.textContent='❌ Error:\\n'+err.message;}
+      btn.disabled=false;btn.classList.remove('loading');
+    }
+    function getMappings(){
+      const rows=document.querySelectorAll('#mapping-rows tr');const map={};
+      rows.forEach(r=>{const i=r.querySelectorAll('input');if(i[0].value&&i[1].value)map[i[0].value.trim()]=i[1].value.trim();});
+      return map;
+    }
+    function escapeRegExp(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+    function translateCode(code,m){let o=code;for(const[k,v]of Object.entries(m)){o=o.replace(new RegExp(`\\b${escapeRegExp(k)}\\b`,'g'),v);}return o;}
+    function addMapping(){const tb=document.getElementById('mapping-rows');const r=document.createElement('tr');
+      r.innerHTML=`<td><input type="text" placeholder="custom"></td><td><input type="text" placeholder="python"></td>
+      <td><button class="btn" onclick="removeMapping(this)">Remove</button></td>`;tb.appendChild(r);}
+    function removeMapping(b){b.closest('tr').remove();}
+
+    // Info card scroll animation
+    const infoCards=document.querySelectorAll('.info-card');
+    const obs=new IntersectionObserver(entries=>{
+      entries.forEach(e=>{if(e.isIntersecting)e.target.classList.add('visible');});
+    },{threshold:0.2});
+    infoCards.forEach(c=>obs.observe(c));
+  </script>
+</body>
+</html>
